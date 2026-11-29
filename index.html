@@ -169,6 +169,74 @@
         break-after: auto !important;
       }
     }
+    /* ================= UI/UX PRO MAX UPGRADES ================= */
+    :root {
+      --focus-ring: #2563eb;
+    }
+
+    /* Giảm độ trễ 300ms khi chạm trên mobile */
+    button, a, label, select, input {
+      touch-action: manipulation;
+    }
+
+    /* Chống lỗi tự động phóng to (auto-zoom) trên iPhone/iOS */
+    @media (max-width: 768px) {
+      input[type="text"],
+      input[type="password"],
+      select,
+      textarea {
+        font-size: 16px !important;
+        min-height: 44px;
+      }
+    }
+
+    /* Số liệu & mã thiết bị thẳng hàng (Tabular Figures) */
+    .font-mono, .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Vòng focus rõ ràng cho bàn phím (Accessibility) */
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    /* Tôn trọng cài đặt giảm chuyển động của thiết bị */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Nút OK / NG chuẩn 48px cho hiện trường (tô màu nổi bật khi được chọn) */
+    .pccc-radio-pill {
+      min-height: 46px;
+      min-width: 76px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .pccc-radio-pill:active {
+      transform: scale(0.96);
+    }
+    .pccc-radio-pill:has(input[value="OK"]:checked) {
+      border-color: #15803d;
+      background-color: #dcfce7;
+      color: #15803d;
+    }
+    .pccc-radio-pill:has(input[value="NG"]:checked) {
+      border-color: #dc2626;
+      background-color: #fee2e2;
+      color: #dc2626;
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
@@ -3039,17 +3107,21 @@
 
       items.forEach((itemText, idx) => {
         const div = document.createElement('div');
-        div.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3 text-xs';
+        div.className = 'p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm';
         div.innerHTML = `
-          <div class="font-medium text-slate-800 flex-1">${escapeHtml(itemText)} <span class="text-rose-500 font-bold">*</span></div>
-          <div class="flex items-center gap-2 shrink-0">
-            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-emerald-50">
-              <input type="radio" name="check_item_${idx}" value="OK" class="text-emerald-600 focus:ring-emerald-500" required checked>
-              <span class="font-bold text-emerald-700">OK</span>
+          <div class="font-semibold text-slate-800 flex-1 leading-snug">
+            ${escapeHtml(itemText)} <span class="text-rose-600 font-bold" aria-hidden="true">*</span>
+          </div>
+          <div class="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0" role="radiogroup" aria-label="${escapeHtml(itemText)}">
+            <label class="pccc-radio-pill text-slate-600">
+              <input type="radio" name="check_item_${idx}" value="OK" class="sr-only" required checked>
+              <i class="fas fa-check text-xs" aria-hidden="true"></i>
+              <span>OK</span>
             </label>
-            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white cursor-pointer hover:bg-rose-50">
-              <input type="radio" name="check_item_${idx}" value="NG" class="text-rose-600 focus:ring-rose-500" required>
-              <span class="font-bold text-rose-700">NG</span>
+            <label class="pccc-radio-pill text-slate-600">
+              <input type="radio" name="check_item_${idx}" value="NG" class="sr-only" required>
+              <i class="fas fa-times text-xs" aria-hidden="true"></i>
+              <span>NG</span>
             </label>
           </div>
         `;
@@ -3260,6 +3332,37 @@
         openDeviceHistoryModal(displayCode);
       }
       container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    /* ================= UI/UX PRO MAX: KEYBOARD & A11Y ENHANCEMENTS ================= */
+    // 1. Hỗ trợ bấm phím Escape để đóng nhanh mọi Modal đang mở
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const modalClosers = [
+        ['modal-action-dialog', closeActionDialog],
+        ['modal-qr-scanner', () => toggleQRScannerModal(false)],
+        ['modal-webcam', closeWebcamModal],
+        ['modal-device-form', closeDeviceModal],
+        ['modal-device-history', closeDeviceHistoryModal],
+        ['modal-checker-view-device', closeCheckerViewModal],
+        ['modal-change-password', closeChangePasswordModal],
+        ['modal-cleanup-photos', closeCleanupPhotosModal],
+        ['modal-device-config', closeDeviceConfigModal],
+        ['modal-print-qr', closePrintQRLabelsModal]
+      ];
+      for (const [id, closeFn] of modalClosers) {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('hidden')) {
+          closeFn();
+          break;
+        }
+      }
+    });
+
+    // 2. Tự động gắn aria-live cho Toast để hỗ trợ Accessibility
+    const toastEl = document.getElementById('toast');
+    if (toastEl) {
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
     }
   </script>
 </body>
