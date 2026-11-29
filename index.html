@@ -3216,14 +3216,14 @@
       if (!state.currentCheckDevice) { showToast('Chưa chọn thiết bị nào!', true); return; }
       if (!state.capturedPhotoDataUrl) { showToast('BẮT BUỘC chụp ảnh thiết bị tại hiện trường!', true); return; }
 
-      const radioGroups = document.getElementById('checksheet-items-list').querySelectorAll('div.p-3');
+      const radioGroups = document.getElementById('checksheet-items-list').querySelectorAll(':scope > div');
       const checklistResult = {};
       let hasNG = false;
 
       for (let i = 0; i < radioGroups.length; i++) {
         const checkedRadio = document.querySelector(`input[name="check_item_${i}"]:checked`);
         if (!checkedRadio) { showToast('Vui lòng hoàn thành tất cả các mục kiểm tra (*)', true); return; }
-        const itemLabel = radioGroups[i].querySelector('.font-medium').innerText.replace('*', '').trim();
+        const itemLabel = radioGroups[i].firstElementChild.innerText.replace('*', '').trim();
         checklistResult[itemLabel] = checkedRadio.value;
         if (checkedRadio.value === 'NG') hasNG = true;
       }
