@@ -2352,7 +2352,7 @@
 
     async function saveDeviceModalData() {
       const type = document.getElementById('form-device-type').value;
-      const code = document.getElementById('form-device-code').value.trim();
+      const code = document.getElementById('form-device-code').value.trim().toUpperCase();
       const workshop = document.getElementById('form-device-workshop').value;
       const location = document.getElementById('form-device-location').value.trim();
 
@@ -2805,7 +2805,7 @@
       const latestInsMap = {};
       cycleInspections.forEach(i => {
         const c = i.deviceCode.toLowerCase();
-        if (!latestInsMap[c] || new Date(i.timestamp) > new Date(latestInsMap[c].timestamp)) {
+        if (!latestInsMap[c] || String(i.timestamp) > String(latestInsMap[c].timestamp)) {
           latestInsMap[c] = i;
         }
       });
