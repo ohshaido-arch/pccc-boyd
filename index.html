@@ -12,8 +12,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- HTML5-QRCode Scanner Library -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <!-- SheetJS for Excel Export (.xlsx) -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- JSZip for Photo Backup (.zip) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- Supabase JS SDK v2 -->
@@ -455,9 +453,6 @@
           <div class="flex items-center gap-2 flex-wrap">
             <button onclick="openPrintQRLabelsModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-2 transition-all">
               <i class="fas fa-print text-indigo-200 text-sm"></i> In Tem QR / Xuất PDF (12 mã/A4)
-            </button>
-            <button onclick="exportDevicesListToExcel()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-2 transition-all">
-              <i class="fas fa-file-excel text-emerald-200 text-sm"></i> Xuất DS Excel (.xlsx)
             </button>
           </div>
         </div>
@@ -2552,34 +2547,6 @@
       const modal = document.getElementById('modal-print-qr');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
-    }
-
-    function exportDevicesListToExcel() {
-      try {
-        if (state.devices.length === 0) { showToast('Chưa có thiết bị nào để xuất!', true); return; }
-        if (typeof XLSX === 'undefined') { showToast('Thư viện Excel đang tải, vui lòng thử lại!', true); return; }
-
-        const rows = state.devices.map((d, idx) => ({
-          'STT': idx + 1,
-          'Loại thiết bị': d.type,
-          'Mã thiết bị': d.code,
-          'Xưởng': d.workshop,
-          'Vị trí cụ thể': d.location,
-          'Lịch sử': d.history || ''
-        }));
-
-        const ws = XLSX.utils.json_to_sheet(rows);
-        ws['!cols'] = [{ wch: 6 }, { wch: 26 }, { wch: 26 }, { wch: 12 }, { wch: 35 }, { wch: 28 }];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Danh_Sach_PCCC');
-
-        const now = new Date();
-        const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-        XLSX.writeFile(wb, `EHS_BOYD_Danh_Sach_PCCC_${dateStr}.xlsx`);
-        showToast('Đã xuất danh sách thiết bị Excel (.xlsx) thành công!');
-      } catch (err) {
-        showToast('Lỗi xuất file Excel: ' + err.message, true);
-      }
     }
 
     /* ========================================================
