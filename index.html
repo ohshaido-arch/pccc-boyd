@@ -856,6 +856,24 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: VIEW NG DEVICES LIST ================= -->
+  <div id="modal-ng-devices" class="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-rose-200 max-h-[85vh] flex flex-col">
+      <div class="bg-rose-600 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="ng-modal-title" class="text-sm font-bold flex items-center gap-2">
+            <i class="fas fa-triangle-exclamation"></i> Danh Sách Thiết Bị NG
+          </h3>
+          <p id="ng-modal-subtitle" class="text-[11px] text-rose-100 mt-0.5">Chu kỳ kiểm tra</p>
+        </div>
+        <button onclick="closeNGDevicesModal()" class="text-rose-100 hover:text-white p-1">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div id="ng-modal-list" class="p-5 space-y-3 overflow-y-auto flex-1 text-xs"></div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: VIEW DEVICE HISTORY ================= -->
   <div id="modal-device-history" class="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
@@ -1000,7 +1018,7 @@
   <!-- ================= FOOTER ================= -->
   <footer class="no-print bg-white border-t border-slate-200 py-4 mt-auto">
     <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
-      EHS Department &copy; 2026 <b>EHS BOYD by EATON</b> • EHS Platform design by Adward Do
+      EHS Department &copy; 2026 <b>EHS BOYD by EATON</b> • E-EHS Platform design by Adward Do
     </div>
   </footer>
 
@@ -2861,9 +2879,17 @@
                   <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Hoàn Thành</span>
                 </div>
               </div>
-              <div class="flex items-center justify-center gap-4 mt-5 text-xs font-bold">
+              <div class="flex items-center justify-center gap-4 mt-5 text-xs font-bold flex-wrap">
                 <div class="flex items-center gap-1.5 text-emerald-600"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> OK (${totalOK})</div>
-                <div class="flex items-center gap-1.5 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> NG (${totalNG})</div>
+                <div class="flex items-center gap-1.5 text-rose-600">
+                  <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                  <span>NG (${totalNG})</span>
+                  ${totalNG > 0 ? `
+                    <button type="button" onclick="openNGDevicesModal(${targetMonth}, ${targetYear}, '')" class="ml-0.5 w-6 h-6 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-600 inline-flex items-center justify-center transition-colors" title="Xem danh sách thiết bị NG">
+                      <i class="fas fa-eye text-[11px]"></i>
+                    </button>
+                  ` : ''}
+                </div>
                 <div class="flex items-center gap-1.5 text-amber-500"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Need Check (${totalNeedCheck})</div>
               </div>
             </div>
@@ -2908,7 +2934,12 @@
                     <div class="text-base font-black text-emerald-600">${c.ok}</div>
                     <div class="text-[9px] font-bold text-emerald-700 uppercase">OK</div>
                   </div>
-                  <div class="p-2 bg-rose-50 rounded-xl border border-rose-100">
+                  <div class="p-2 bg-rose-50 rounded-xl border border-rose-100 relative ${c.ng > 0 ? 'cursor-pointer hover:bg-rose-100/80 transition-colors' : ''}" ${c.ng > 0 ? `onclick="openNGDevicesModal(${targetMonth}, ${targetYear}, '${escapeHtml(c.label).replace(/'/g, "\\'")}')"` : ''}>
+                    ${c.ng > 0 ? `
+                      <button type="button" class="absolute top-1.5 right-1.5 text-rose-500 hover:text-rose-700" title="Xem danh sách thiết bị NG">
+                        <i class="fas fa-eye text-[11px]"></i>
+                      </button>
+                    ` : ''}
                     <div class="text-base font-black text-rose-600">${c.ng}</div>
                     <div class="text-[9px] font-bold text-rose-700 uppercase">NG</div>
                   </div>
@@ -2922,6 +2953,113 @@
           </div>
         </div>
       `;
+    }
+
+    function openNGDevicesModal(targetMonth, targetYear, filterType = '') {
+      const cycleInspections = state.inspections.filter(
+        i => parseInt(i.month, 10) === targetMonth && parseInt(i.year, 10) === targetYear
+      );
+
+      // Lấy lần kiểm tra mới nhất của từng thiết bị trong chu kỳ (khớp 100% logic Dashboard)
+      const latestInsMap = {};
+      cycleInspections.forEach(i => {
+        const c = normalizeCode(i.deviceCode);
+        if (!latestInsMap[c] || String(i.timestamp) > String(latestInsMap[c].timestamp)) {
+          latestInsMap[c] = i;
+        }
+      });
+
+      const ngItems = [];
+      state.devices.forEach(d => {
+        const matchType = !filterType || (
+          filterType === 'Chuông/ đèn/ còi báo cháy'
+            ? (d.type === 'Chuông/ đèn/ còi báo cháy' || d.type === 'Chuông đèn còi báo cháy')
+            : d.type === filterType
+        );
+        if (!matchType) return;
+
+        const ins = latestInsMap[normalizeCode(d.code)];
+        if (ins && ins.status === 'NG') {
+          ngItems.push({ device: d, inspection: ins });
+        }
+      });
+
+      const titleEl = document.getElementById('ng-modal-title');
+      const subEl = document.getElementById('ng-modal-subtitle');
+      const listEl = document.getElementById('ng-modal-list');
+
+      titleEl.innerHTML = `<i class="fas fa-triangle-exclamation"></i> Thiết Bị NG (${ngItems.length})${filterType ? ` — ${escapeHtml(filterType)}` : ' — Toàn Nhà Máy'}`;
+      subEl.textContent = `Chu kỳ: Tháng ${String(targetMonth).padStart(2, '0')}/${targetYear}`;
+
+      if (ngItems.length === 0) {
+        listEl.innerHTML = `<div class="p-6 text-center text-slate-400 italic">Không có thiết bị NG nào trong chu kỳ này.</div>`;
+      } else {
+        listEl.innerHTML = ngItems.map(({ device, inspection }) => {
+          const failedCriteria = Object.entries(inspection.checklist || {})
+            .filter(([, val]) => val === 'NG')
+            .map(([label]) => label);
+          const safeCode = escapeHtml(device.code).replace(/'/g, "\\'");
+
+          return `
+            <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/40 space-y-2.5">
+              <div class="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${getDeviceTypeBadgeClass(device.type)}">${escapeHtml(device.type)}</span>
+                    <span class="font-mono font-black text-slate-900 text-sm">${escapeHtml(device.code)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-600 mt-1">
+                    <i class="fas fa-location-dot text-rose-500 mr-1"></i>
+                    <b>${escapeHtml(device.workshop)}</b> • ${escapeHtml(device.location)}
+                  </div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">
+                    Checker: <b>${escapeHtml(inspection.checkerName)}</b> • <span class="font-mono">${escapeHtml(inspection.timestamp)}</span>
+                  </div>
+                </div>
+                <button type="button" onclick="closeNGDevicesModal(); openDeviceHistoryModal('${safeCode}')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-slate-200 text-indigo-600 font-bold text-[11px] shadow-sm flex items-center gap-1.5 shrink-0">
+                  <i class="fas fa-history"></i> Xem lịch sử
+                </button>
+              </div>
+
+              ${failedCriteria.length > 0 ? `
+                <div class="space-y-1 pt-2 border-t border-rose-200/70">
+                  <div class="text-[10px] font-extrabold uppercase text-rose-700">Hạng mục không đạt (NG):</div>
+                  ${failedCriteria.map(item => `
+                    <div class="text-[11px] text-rose-900 bg-white px-2.5 py-1.5 rounded-lg border border-rose-200 font-semibold flex items-center gap-1.5">
+                      <i class="fas fa-circle-xmark text-rose-500 shrink-0"></i>
+                      <span>${escapeHtml(item)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              ${inspection.notes ? `
+                <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                  <b>Ghi chú:</b> ${escapeHtml(inspection.notes)}
+                </div>
+              ` : ''}
+
+              ${inspection.photo ? `
+                <div>
+                  <a href="${escapeHtml(inspection.photo)}" target="_blank" title="Bấm để xem ảnh phóng to">
+                    <img src="${escapeHtml(inspection.photo)}" alt="Ảnh NG" class="w-20 h-20 object-cover rounded-lg border border-rose-300 shadow-sm hover:opacity-90">
+                  </a>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const modal = document.getElementById('modal-ng-devices');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeNGDevicesModal() {
+      const modal = document.getElementById('modal-ng-devices');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
     }
 
     /* ========================================================
@@ -3342,6 +3480,7 @@
         ['modal-qr-scanner', () => toggleQRScannerModal(false)],
         ['modal-webcam', closeWebcamModal],
         ['modal-device-form', closeDeviceModal],
+        ['modal-ng-devices', closeNGDevicesModal],
         ['modal-device-history', closeDeviceHistoryModal],
         ['modal-checker-view-device', closeCheckerViewModal],
         ['modal-change-password', closeChangePasswordModal],
