@@ -445,14 +445,37 @@
 
       <!-- Tab 2: QR Management -->
       <div id="owner-view-qr" class="space-y-4 hidden">
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Quản Lý Danh Sách &amp; In Mã Tem QR</h3>
-            <p class="text-[11px] text-slate-500">Tự động căn chuẩn 12 mã / 1 trang A4 Dọc</p>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Quản Lý Danh Sách &amp; In Mã Tem QR</h3>
+              <p class="text-[11px] text-slate-500">Tự động căn chuẩn 12 mã / 1 trang A4 Dọc (In theo bộ lọc đang chọn)</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button onclick="openPrintQRLabelsModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-2 transition-all">
+                <i class="fas fa-print text-indigo-200 text-sm"></i> In Tem QR (12 mã/A4)
+              </button>
+            </div>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button onclick="openPrintQRLabelsModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-2 transition-all">
-              <i class="fas fa-print text-indigo-200 text-sm"></i> In Tem QR(12 mã/A4)
+
+          <!-- Bộ lọc phân loại Xưởng / Thiết bị / Mã -->
+          <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <select id="qr-filter-workshop" onchange="renderOwnerQRTable()" class="bg-slate-50 border border-slate-200 text-xs font-semibold rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
+              <option value="">Tất cả xưởng</option>
+              <option value="Xưởng 1">Xưởng 1</option>
+              <option value="Xưởng 2">Xưởng 2</option>
+              <option value="Xưởng 3">Xưởng 3</option>
+              <option value="Xưởng 4">Xưởng 4</option>
+            </select>
+
+            <select id="qr-filter-type" onchange="renderOwnerQRTable()" class="bg-slate-50 border border-slate-200 text-xs font-semibold rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
+              <option value="">Tất cả loại thiết bị</option>
+            </select>
+
+            <input type="text" id="qr-search-code" oninput="renderOwnerQRTable()" placeholder="Tìm theo mã thiết bị hoặc vị trí..." class="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
+
+            <button type="button" onclick="resetQRFilters()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition-all flex items-center gap-1.5" title="Xóa bộ lọc">
+              <i class="fas fa-rotate-left"></i> Đặt lại
             </button>
           </div>
         </div>
@@ -460,10 +483,10 @@
         <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-xs flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <i class="fas fa-qrcode text-indigo-600"></i>
-            <span>Dùng nút <b>In Tem QR</b> để in trực tiếp </span>
+            <span>Dùng nút <b>In Tem QR</b> để in trực tiếp các thiết bị đang hiển thị</span>
           </div>
           <span class="font-bold text-[11px] bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-sm">
-            Tổng cộng: <span id="owner-qr-total-count" class="text-emerald-600 font-mono">0</span> thiết bị
+            Đang hiển thị: <span id="owner-qr-total-count" class="text-emerald-600 font-mono">0</span> thiết bị
           </span>
         </div>
 
@@ -1975,14 +1998,16 @@
     function syncDeviceTypeDropdowns() {
       const types = state.deviceTypes && state.deviceTypes.length > 0 ? state.deviceTypes : DEFAULT_DEVICE_TYPES;
       const filterEl = document.getElementById('owner-filter-type');
+      const qrFilterEl = document.getElementById('qr-filter-type');
       const formEl = document.getElementById('form-device-type');
 
-      if (filterEl) {
-        const prev = filterEl.value;
-        filterEl.innerHTML = '<option value="">Tất cả loại thiết bị</option>' +
+      [filterEl, qrFilterEl].forEach(el => {
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = '<option value="">Tất cả loại thiết bị</option>' +
           types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
-        if (types.includes(prev)) filterEl.value = prev;
-      }
+        if (types.includes(prev)) el.value = prev;
+      });
 
       if (formEl) {
         const prev = formEl.value;
@@ -2424,21 +2449,48 @@
     }
 
     /* ========================================================
-       QR MANAGEMENT, IN 12 TEM/A4 DỌC & XUẤT EXCEL (.XLSX)
+       QR MANAGEMENT, BỘ LỌC & IN 12 TEM/A4 DỌC
        ======================================================== */
+    function getFilteredQRDevices() {
+      const filterWorkshop = document.getElementById('qr-filter-workshop')?.value || '';
+      const filterType = document.getElementById('qr-filter-type')?.value || '';
+      const searchKey = (document.getElementById('qr-search-code')?.value || '').trim().toLowerCase();
+
+      return state.devices.filter(d => {
+        const matchWorkshop = !filterWorkshop || d.workshop === filterWorkshop;
+        const matchType = !filterType || d.type === filterType;
+        const matchSearch = !searchKey ||
+          String(d.code || '').toLowerCase().includes(searchKey) ||
+          String(d.location || '').toLowerCase().includes(searchKey);
+        return matchWorkshop && matchType && matchSearch;
+      });
+    }
+
+    function resetQRFilters() {
+      const ws = document.getElementById('qr-filter-workshop');
+      const tp = document.getElementById('qr-filter-type');
+      const sc = document.getElementById('qr-search-code');
+      if (ws) ws.value = '';
+      if (tp) tp.value = '';
+      if (sc) sc.value = '';
+      renderOwnerQRTable();
+    }
+
     function renderOwnerQRTable() {
       const container = document.getElementById('owner-qr-cards-grid');
       const countEl = document.getElementById('owner-qr-total-count');
-      if (countEl) countEl.textContent = state.devices.length;
+      const filteredDevices = getFilteredQRDevices();
+
+      if (countEl) countEl.textContent = `${filteredDevices.length}/${state.devices.length}`;
       if (!container) return;
       container.innerHTML = '';
 
-      if (state.devices.length === 0) {
-        container.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Chưa có thiết bị nào để hiển thị mã QR.</div>`;
+      if (filteredDevices.length === 0) {
+        container.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Không có thiết bị nào khớp với bộ lọc hiện tại.</div>`;
         return;
       }
 
-      state.devices.forEach(dev => {
+      filteredDevices.forEach(dev => {
         const card = document.createElement('div');
         card.className = 'bg-white p-3.5 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-sm hover:shadow transition-all';
         const qrId = 'qr_tag_' + dev.code.replace(/[^a-zA-Z0-9]/g, '_');
@@ -2494,8 +2546,9 @@
     }
 
     async function openPrintQRLabelsModal() {
-      if (state.devices.length === 0) {
-        showToast('Chưa có thiết bị nào để in tem QR!', true);
+      const targetDevices = getFilteredQRDevices();
+      if (targetDevices.length === 0) {
+        showToast('Không có thiết bị nào khớp bộ lọc để in tem QR!', true);
         return;
       }
 
@@ -2505,11 +2558,11 @@
 
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      subtitle.textContent = `Đang vẽ ${state.devices.length} mã QR độ phân giải cao...`;
+      subtitle.textContent = `Đang vẽ ${targetDevices.length} mã QR độ phân giải cao...`;
       pagesContainer.innerHTML = `<div class="p-10 text-center text-slate-600 text-xs font-bold"><i class="fas fa-spinner fa-spin mr-2"></i> Đang chuẩn bị trang in chuẩn 12 mã / trang A4 Dọc...</div>`;
 
       const prepared = [];
-      for (const dev of state.devices) {
+      for (const dev of targetDevices) {
         const qrDataUrl = await generateQRCodeDataUrl(getDeviceQRPayload(dev.code), 240);
         prepared.push({ ...dev, qrDataUrl });
       }
