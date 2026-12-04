@@ -2038,15 +2038,15 @@ let draftConfig = null;
 
     function renderDeviceConfigModalContent() {
       const body = document.getElementById('device-config-modal-body');
-      if (!body) return;
+      if (!body || !draftConfig) return;
 
-      const selectedType = state.configSelectedType || state.deviceTypes[0] || '';
-      const currentItems = state.checklistTemplates[selectedType] || [];
+      const selectedType = draftConfig.selectedType || draftConfig.deviceTypes[0] || '';
+      const currentItems = draftConfig.checklistTemplates[selectedType] || [];
 
       body.innerHTML = `
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
           <div class="font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
-            <i class="fas fa-layer-group text-indigo-600"></i> 1. Danh sách Loại Thiết Bị (${state.deviceTypes.length})
+            <i class="fas fa-layer-group text-indigo-600"></i> 1. Danh sách Loại Thiết Bị (${draftConfig.deviceTypes.length})
           </div>
           <div class="flex gap-2">
             <input type="text" id="cfg-new-device-type" onkeydown="if(event.key==='Enter') addCustomDeviceType()" placeholder="Nhập tên loại thiết bị mới (VD: Đầu báo khói, Máy bơm PCCC)..." class="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
@@ -2055,13 +2055,13 @@ let draftConfig = null;
             </button>
           </div>
           <div class="flex flex-wrap gap-2 pt-1">
-            ${state.deviceTypes.map((t, idx) => {
+            ${draftConfig.deviceTypes.map((t, idx) => {
               const isSelected = t === selectedType;
               const safeType = escapeHtml(t).replace(/'/g, "\\'");
               return `
                 <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${isSelected ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'}" onclick="selectConfigDeviceType('${safeType}')">
                   <span>${escapeHtml(t)}</span>
-                  ${state.deviceTypes.length > 1 ? `
+                  ${draftConfig.deviceTypes.length > 1 ? `
                     <button type="button" onclick="event.stopPropagation(); deleteCustomDeviceType(${idx})" class="ml-1 ${isSelected ? 'text-indigo-200 hover:text-white' : 'text-slate-400 hover:text-rose-600'}" title="Xóa loại này">
                       <i class="fas fa-times-circle"></i>
                     </button>
@@ -2101,63 +2101,67 @@ let draftConfig = null;
     }
 
     function selectConfigDeviceType(typeName) {
-      state.configSelectedType = typeName;
+      if (!draftConfig) return;
+      draftConfig.selectedType = typeName;
       renderDeviceConfigModalContent();
     }
 
     function addCustomDeviceType() {
+      if (!draftConfig) return;
       const val = (document.getElementById('cfg-new-device-type')?.value || '').trim();
       if (!val) { showToast('Vui lòng nhập tên loại thiết bị mới!', true); return; }
-      if (state.deviceTypes.some(t => t.toLowerCase() === val.toLowerCase())) {
+      if (draftConfig.deviceTypes.some(t => t.toLowerCase() === val.toLowerCase())) {
         showToast('Loại thiết bị này đã tồn tại!', true);
         return;
       }
-      state.deviceTypes.push(val);
-      state.checklistTemplates[val] = [
+      draftConfig.deviceTypes.push(val);
+      draftConfig.checklistTemplates[val] = [
         '1. Vị trí lắp đặt đúng quy định, dễ tiếp cận',
         '2. Ngoại quan thiết bị sạch sẽ, nguyên vẹn',
         '3. Tình trạng vận hành / kiểm định đạt yêu cầu'
       ];
-      state.configSelectedType = val;
-      syncDeviceTypeDropdowns();
+      draftConfig.selectedType = val;
       renderDeviceConfigModalContent();
       showToast(`Đã thêm loại thiết bị "${val}". Bấm Lưu Cài Đặt để đồng bộ!`);
     }
 
     function deleteCustomDeviceType(idx) {
-      const targetType = state.deviceTypes[idx];
+      if (!draftConfig) return;
+      const targetType = draftConfig.deviceTypes[idx];
       if (!targetType) return;
       if (state.devices.some(d => d.type === targetType)) {
         showToast(`Không thể xóa "${targetType}" vì đang có thiết bị sử dụng loại này!`, true);
         return;
       }
-      state.deviceTypes.splice(idx, 1);
-      delete state.checklistTemplates[targetType];
-      if (state.configSelectedType === targetType) {
-        state.configSelectedType = state.deviceTypes[0] || '';
+      draftConfig.deviceTypes.splice(idx, 1);
+      delete draftConfig.checklistTemplates[targetType];
+      if (draftConfig.selectedType === targetType) {
+        draftConfig.selectedType = draftConfig.deviceTypes[0] || '';
       }
-      syncDeviceTypeDropdowns();
       renderDeviceConfigModalContent();
     }
 
     function addChecklistItemToConfig() {
-      const t = state.configSelectedType;
+      if (!draftConfig) return;
+      const t = draftConfig.selectedType;
       if (!t) return;
-      if (!Array.isArray(state.checklistTemplates[t])) state.checklistTemplates[t] = [];
-      const nextNum = state.checklistTemplates[t].length + 1;
-      state.checklistTemplates[t].push(`${nextNum}. Hạng mục kiểm tra mới...`);
+      if (!Array.isArray(draftConfig.checklistTemplates[t])) draftConfig.checklistTemplates[t] = [];
+      const nextNum = draftConfig.checklistTemplates[t].length + 1;
+      draftConfig.checklistTemplates[t].push(`${nextNum}. Hạng mục kiểm tra mới...`);
       renderDeviceConfigModalContent();
     }
 
     function updateChecklistItemInConfig(idx, val) {
-      const t = state.configSelectedType;
-      if (t && Array.isArray(state.checklistTemplates[t])) state.checklistTemplates[t][idx] = val;
+      if (!draftConfig) return;
+      const t = draftConfig.selectedType;
+      if (t && Array.isArray(draftConfig.checklistTemplates[t])) draftConfig.checklistTemplates[t][idx] = val;
     }
 
     function removeChecklistItemFromConfig(idx) {
-      const t = state.configSelectedType;
-      if (t && Array.isArray(state.checklistTemplates[t])) {
-        state.checklistTemplates[t].splice(idx, 1);
+      if (!draftConfig) return;
+      const t = draftConfig.selectedType;
+      if (t && Array.isArray(draftConfig.checklistTemplates[t])) {
+        draftConfig.checklistTemplates[t].splice(idx, 1);
         renderDeviceConfigModalContent();
       }
     }
@@ -2817,6 +2821,7 @@ let draftConfig = null;
               .in('id', batchIds);
             if (updErr) throw updErr;
           }
+        }
 
         targets.forEach(ins => { ins.photo = ''; });
         saveLocalBackup();
