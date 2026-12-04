@@ -140,7 +140,7 @@
       .no-print {
         display: none !important;
       }
-      #modal-print-qr {
+      #modal-print-qr:not(.hidden) {
         position: static !important;
         display: block !important;
         background: #ffffff !important;
@@ -472,7 +472,7 @@
               <option value="">Tất cả loại thiết bị</option>
             </select>
 
-            <input type="text" id="qr-search-code" oninput="renderOwnerQRTable()" placeholder="Tìm theo mã thiết bị hoặc vị trí..." class="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
+            <input type="text" id="qr-search-code" oninput="debouncedRenderOwnerQRTable()" placeholder="Tìm theo mã thiết bị hoặc vị trí..." class="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
 
             <button type="button" onclick="resetQRFilters()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition-all flex items-center gap-1.5" title="Xóa bộ lọc">
               <i class="fas fa-rotate-left"></i> Đặt lại
@@ -2015,11 +2015,15 @@
         if (types.includes(prev)) formEl.value = prev;
       }
     }
-
+let draftConfig = null;
     function openDeviceConfigModal() {
-      if (!state.deviceTypes.includes(state.configSelectedType)) {
-        state.configSelectedType = state.deviceTypes[0] || '';
-      }
+      draftConfig = {
+        deviceTypes: [...state.deviceTypes],
+        checklistTemplates: JSON.parse(JSON.stringify(state.checklistTemplates)),
+        selectedType: state.deviceTypes.includes(state.configSelectedType)
+          ? state.configSelectedType
+          : (state.deviceTypes[0] || '')
+      };
       renderDeviceConfigModalContent();
       const modal = document.getElementById('modal-device-config');
       modal.classList.remove('hidden');
@@ -2159,10 +2163,17 @@
     }
 
     async function saveDeviceConfigToCloud() {
+      if (!draftConfig) return;
       try {
-        Object.keys(state.checklistTemplates).forEach(k => {
-          state.checklistTemplates[k] = (state.checklistTemplates[k] || []).map(s => String(s).trim()).filter(Boolean);
+        Object.keys(draftConfig.checklistTemplates).forEach(k => {
+          draftConfig.checklistTemplates[k] = (draftConfig.checklistTemplates[k] || [])
+            .map(s => String(s).trim())
+            .filter(Boolean);
         });
+        state.deviceTypes = [...draftConfig.deviceTypes];
+        state.checklistTemplates = JSON.parse(JSON.stringify(draftConfig.checklistTemplates));
+        state.configSelectedType = draftConfig.selectedType;
+
         await cloudSaveDeviceConfig();
         syncDeviceTypeDropdowns();
         refreshReportDashboard();
@@ -2419,7 +2430,7 @@
           showToast('Thêm mới thiết bị thành công!');
         }
         closeDeviceModal();
-        renderOwnerDeviceTable();
+        renderOwnerDeviceTable();syncGuestDeviceDatalist();
         renderOwnerQRTable();
         refreshReportDashboard();
       } catch (err) {
@@ -2437,7 +2448,7 @@
           try {
             state.devices = state.devices.filter(d => d.code !== code);
             await cloudDeleteDevice(code);
-            renderOwnerDeviceTable();
+            renderOwnerDeviceTable();syncGuestDeviceDatalist();
             renderOwnerQRTable();
             refreshReportDashboard();
             showToast(`Đã xóa thiết bị ${code}`);
@@ -2476,6 +2487,11 @@
       renderOwnerQRTable();
     }
 
+    let qrSearchTimer = null;
+    function debouncedRenderOwnerQRTable() {
+      clearTimeout(qrSearchTimer);
+      qrSearchTimer = setTimeout(() => renderOwnerQRTable(), 250);
+    }
     function renderOwnerQRTable() {
       const container = document.getElementById('owner-qr-cards-grid');
       const countEl = document.getElementById('owner-qr-total-count');
@@ -2791,14 +2807,16 @@
             if (rmErr) console.warn('Storage remove warning:', rmErr.message);
           }
 
-          progText.textContent = 'Đang cập nhật lịch sử Database...';
+          progText.textContent = 'Đang cập nhật lịch sử...';
           const targetIds = targets.map(i => i.id);
-          const { error: updErr } = await supabaseClient
-            .from('pccc_inspections')
-            .update({ photo: '' })
-            .in('id', targetIds);
-          if (updErr) throw updErr;
-        }
+          for (let i = 0; i < targetIds.length; i += 100) {
+            const batchIds = targetIds.slice(i, i + 100);
+            const { error: updErr } = await supabaseClient
+              .from('pccc_inspections')
+              .update({ photo: '' })
+              .in('id', batchIds);
+            if (updErr) throw updErr;
+          }
 
         targets.forEach(ins => { ins.photo = ''; });
         saveLocalBackup();
@@ -3230,9 +3248,26 @@
       state.isProcessingQRScan = false;
     }
 
-    function openChecksheetForDevice(code) {
+    function openChecksheetForDevice(code, forceReopen = false) {
       const dev = state.devices.find(d => d && normalizeCode(d.code) === normalizeCode(code));
       if (!dev) { showToast(`Không tìm thấy dữ liệu cho mã ${code}!`, true); return; }
+
+      if (!forceReopen) {
+        const existing = state.inspections.find(i =>
+          normalizeCode(i.deviceCode) === normalizeCode(dev.code) &&
+          parseInt(i.month, 10) === state.checkerActiveMonth &&
+          parseInt(i.year, 10) === state.checkerActiveYear
+        );
+        if (existing) {
+          openActionDialog({
+            title: 'Thiết bị đã kiểm tra trong tháng',
+            message: `Mã ${dev.code} đã được kiểm tra vào ${existing.timestamp} với kết quả ${existing.status}. Bạn có muốn kiểm tra lại không?`,
+            confirmText: 'Kiểm tra lại',
+            onConfirm: () => openChecksheetForDevice(code, true)
+          });
+          return;
+        }
+      }
       state.currentCheckDevice = dev;
       const card = document.getElementById('checksheet-form-card');
       card.classList.remove('hidden');
