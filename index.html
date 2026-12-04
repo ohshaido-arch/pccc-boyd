@@ -1045,27 +1045,27 @@
     /* ============================================================================
        CẤU HÌNH KẾT NỐI 
        ============================================================================ */
-    const _URL = "https://xmitwgsxbhkmfnrdbdph..co";
-    const _ANON_KEY = "sb_publishable_LnLd1VBwT1PLc6Kax3TUOw_q_OAxFJ2";
+    const SUPABASE_URL = "https://xmitwgsxbhkmfnrdbdph.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_LnLd1VBwT1PLc6Kax3TUOw_q_OAxFJ2";
 
-    let Client = null;
-    let isReady = false;
-    let PollTimer = null;
+    let supabaseClient = null;
+    let isSupabaseReady = false;
+    let supabasePollTimer = null;
 
     try {
       if (
-        _URL &&
-        !_URL.includes("DAN_PROJECT_URL") &&
-        _ANON_KEY &&
-        !_ANON_KEY.includes("DAN_ANON_PUBLIC_KEY") &&
-        typeof  !== "undefined"
+        SUPABASE_URL &&
+        !SUPABASE_URL.includes("DAN_PROJECT_URL") &&
+        SUPABASE_ANON_KEY &&
+        !SUPABASE_ANON_KEY.includes("DAN_ANON_PUBLIC_KEY") &&
+        typeof supabase !== "undefined"
       ) {
-        Client = .createClient(_URL, _ANON_KEY);
-        isReady = true;
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        isSupabaseReady = true;
       }
     } catch (err) {
-      console.error("Lỗi khởi tạo :", err);
-      isReady = false;
+      console.error("Lỗi khởi tạo:", err);
+      isSupabaseReady = false;
     }
 
     function escapeHtml(str) {
@@ -1309,7 +1309,7 @@
         navigateHome();
       }
 
-      if (isReady) {
+      if (isSupabaseReady) {
         await initCloudSync();
       } else {
         updateCloudSyncBadge("offline", "Chế độ Local");
@@ -1411,10 +1411,10 @@
       };
     }
 
-    async function fetchAllData() {
-      if (!isReady || !Client) return;
+    async function fetchAllSupabaseData() {
+      if (!isSupabaseReady || !supabaseClient) return;
 
-      const { data: settingsData, error: setErr } = await Client
+      const { data: settingsData, error: setErr } = await supabaseClient
         .from('pccc_settings')
         .select('*')
         .in('key', ['owner_auth', 'device_config']);
@@ -1435,20 +1435,20 @@
         }
       }
 
-      const { data: devicesData, error: devErr } = await Client
+      const { data: devicesData, error: devErr } = await supabaseClient
         .from('pccc_devices')
         .select('*');
       if (devErr) throw devErr;
       state.devices = devicesData || [];
 
-      const { data: checkersData, error: chkErr } = await Client
+      const { data: checkersData, error: chkErr } = await supabaseClient
         .from('pccc_checkers')
         .select('*');
       if (!chkErr) {
         state.checkers = checkersData || [];
       }
 
-      const { data: insData, error: insErr } = await Client
+      const { data: insData, error: insErr } = await supabaseClient
         .from('pccc_inspections')
         .select('*')
         .order('timestamp', { ascending: false });
@@ -1464,11 +1464,11 @@
       refreshActiveViews();
     }
 
-    function startPollingFallback() {
-      if (PollTimer) clearInterval(PollTimer);
-      PollTimer = setInterval(() => {
-        if (isReady && Client && !document.hidden) {
-          fetchAllData().catch(() => {});
+    function startSupabasePollingFallback() {
+      if (supabasePollTimer) clearInterval(supabasePollTimer);
+      supabasePollTimer = setInterval(() => {
+        if (isSupabaseReady && supabaseClient && !document.hidden) {
+          fetchAllSupabaseData().catch(() => {});
         }
       }, 30000);
     }
