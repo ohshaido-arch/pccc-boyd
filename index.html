@@ -1873,11 +1873,11 @@
 
     async function refreshGuestDataFromCloud() {
       if (!isSupabaseReady || !supabaseClient) {
-        showToast('Đang chạy chế độ Local (chưa kết nối Supabase).', true);
+        showToast('Đang chạy chế độ Local (chưa kết nối).', true);
         return;
       }
       try {
-        showToast('Đang đồng bộ dữ liệu từ Supabase...');
+        showToast('Đang đồng bộ dữ liệu...');
         await fetchAllSupabaseData();
         const curInput = (document.getElementById('guest-input-code')?.value || '').trim();
         if (curInput) searchGuestDeviceHistory(curInput, false);
@@ -2167,7 +2167,7 @@
         syncDeviceTypeDropdowns();
         refreshReportDashboard();
         closeDeviceConfigModal();
-        showToast('Đã lưu cài đặt Loại thiết bị & Mẫu Checksheet lên Supabase!');
+        showToast('Đã lưu cài đặt Loại thiết bị & Mẫu Checksheet!');
       } catch (err) {
         showToast('Lỗi lưu cài đặt: ' + err.message, true);
       }
@@ -2718,7 +2718,7 @@
       } else {
         box.innerHTML = `
           <div class="font-bold text-slate-800">Tìm thấy <span class="text-rose-600">${targets.length} ảnh</span> trong tháng này</div>
-          <div class="text-[11px] text-slate-500">Dung lượng giải phóng ước tính: <b>~${estMB} MB</b> trên Supabase Storage.</div>
+          <div class="text-[11px] text-slate-500">Dung lượng giải phóng ước tính: <b>~${estMB} MB</b> trên Storage.</div>
         `;
         if (btn) btn.disabled = false;
       }
@@ -2783,7 +2783,7 @@
         }
 
         if (isSupabaseReady && supabaseClient) {
-          progText.textContent = 'Đang xóa file ảnh trên Supabase Storage...';
+          progText.textContent = 'Đang xóa file ảnh trên Storage...';
           const pathsToRemove = targets.map(i => extractSupabaseStoragePath(i.photo)).filter(Boolean);
           for (let i = 0; i < pathsToRemove.length; i += 100) {
             const batch = pathsToRemove.slice(i, i + 100);
@@ -3425,7 +3425,7 @@
         state.currentCheckDevice = null;
         renderCheckerPendingDevices();
       } catch (err) {
-        showToast('Lỗi tải dữ liệu lên Supabase: ' + err.message, true);
+        showToast('Lỗi tải dữ liệu: ' + err.message, true);
       } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = origHtml;
