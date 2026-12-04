@@ -1086,7 +1086,7 @@
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> ${escapeHtml(text || "Online")}`;
       } else if (status === "error") {
         badge.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700";
-        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> ${escapeHtml(text || "Lỗi kết nối Supabase")}`;
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> ${escapeHtml(text || "Lỗi kết nối ")}`;
       } else {
         badge.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700";
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> ${escapeHtml(text || "Chế độ Local")}`;
@@ -1281,7 +1281,7 @@
     }
 
     /* ========================================================
-       INITIALIZATION & SUPABASE CLOUD SYNC
+       INITIALIZATION &  CLOUD SYNC
        ======================================================== */
     window.addEventListener('DOMContentLoaded', async () => {
       loadDataFromLocalStorage();
@@ -1309,8 +1309,8 @@
         navigateHome();
       }
 
-      if (isSupabaseReady) {
-        await initSupabaseCloudSync();
+      if (isReady) {
+        await initCloudSync();
       } else {
         updateCloudSyncBadge("offline", "Chế độ Local");
       }
@@ -1411,10 +1411,10 @@
       };
     }
 
-    async function fetchAllSupabaseData() {
-      if (!isSupabaseReady || !supabaseClient) return;
+    async function fetchAllData() {
+      if (!isReady || !Client) return;
 
-      const { data: settingsData, error: setErr } = await supabaseClient
+      const { data: settingsData, error: setErr } = await Client
         .from('pccc_settings')
         .select('*')
         .in('key', ['owner_auth', 'device_config']);
@@ -1435,20 +1435,20 @@
         }
       }
 
-      const { data: devicesData, error: devErr } = await supabaseClient
+      const { data: devicesData, error: devErr } = await Client
         .from('pccc_devices')
         .select('*');
       if (devErr) throw devErr;
       state.devices = devicesData || [];
 
-      const { data: checkersData, error: chkErr } = await supabaseClient
+      const { data: checkersData, error: chkErr } = await Client
         .from('pccc_checkers')
         .select('*');
       if (!chkErr) {
         state.checkers = checkersData || [];
       }
 
-      const { data: insData, error: insErr } = await supabaseClient
+      const { data: insData, error: insErr } = await Client
         .from('pccc_inspections')
         .select('*')
         .order('timestamp', { ascending: false });
@@ -1464,24 +1464,24 @@
       refreshActiveViews();
     }
 
-    function startSupabasePollingFallback() {
-      if (supabasePollTimer) clearInterval(supabasePollTimer);
-      supabasePollTimer = setInterval(() => {
-        if (isSupabaseReady && supabaseClient && !document.hidden) {
-          fetchAllSupabaseData().catch(() => {});
+    function startPollingFallback() {
+      if (PollTimer) clearInterval(PollTimer);
+      PollTimer = setInterval(() => {
+        if (isReady && Client && !document.hidden) {
+          fetchAllData().catch(() => {});
         }
       }, 30000);
     }
 
-    async function initSupabaseCloudSync() {
+    async function initCloudSync() {
       try {
-        updateCloudSyncBadge("connected", "Đang đồng bộ Supabase...");
+        updateCloudSyncBadge("connected", "Đang đồng bộ...");
         await fetchAllSupabaseData();
-        updateCloudSyncBadge("connected", "Supabase Cloud Online");
+        updateCloudSyncBadge("connected", "Online");
       } catch (err) {
         console.error("Supabase HTTP Sync Error:", err);
-        updateCloudSyncBadge("error", "Lỗi kết nối Supabase");
-        showToast("Không thể kết nối Supabase. Đang chạy tạm dữ liệu Local!", true);
+        updateCloudSyncBadge("error", "Lỗi kết nối");
+        showToast("Không thể kết nối. Đang chạy tạm dữ liệu Local!", true);
         return;
       }
 
