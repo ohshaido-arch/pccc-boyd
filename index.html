@@ -284,6 +284,94 @@
         justify-content: center;
       }
     }
+  /* ================= MODERN CSS VIBE & APPLE HIG UPGRADES ================= */
+    /* 1. Chống nhảy layout khi thanh cuộn xuất hiện */
+    html {
+      scrollbar-gutter: stable;
+    }
+
+    /* 2. Hiệu ứng bung Modal mượt bằng CSS thuần (@starting-style) */
+    [id^="modal-"].flex {
+      transition: opacity 0.18s ease, display 0.18s allow-discrete;
+      opacity: 1;
+    }
+    [id^="modal-"].flex > div {
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    @starting-style {
+      [id^="modal-"].flex {
+        opacity: 0;
+      }
+      [id^="modal-"].flex > div {
+        transform: translateY(10px) scale(0.98);
+        opacity: 0;
+      }
+    }
+
+    /* 3. Chống cuộn lan ra nền sau khi lướt danh sách / Modal trên iPhone */
+    #checker-pending-devices-list,
+    #ng-modal-list,
+    #device-config-modal-body,
+    #print-qr-scroll-area {
+      overscroll-behavior: contain;
+    }
+
+    /* 4. Kẻ sọc tự động cho bảng Quản lý thiết bị trên Laptop/PC */
+    #owner-device-table-body tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    /* 5. Chống dính hover trên màn hình cảm ứng (iPhone/Android) */
+    @media (hover: none) {
+      button:hover, a:hover {
+        filter: none;
+      }
+    }
+
+    /* 6. Bản vá tương phản & vùng chạm chuẩn Apple HIG */
+    .bg-amber-500.text-white {
+      background-color: #b45309 !important;
+    }
+    .bg-amber-500.text-white:hover {
+      background-color: #92400e !important;
+    }
+    .bg-emerald-600.text-white {
+      background-color: #047857 !important;
+    }
+    .bg-emerald-600.text-white:hover {
+      background-color: #065f46 !important;
+    }
+    .text-slate-400:not(i):not(.fa):not(.fas):not(.far) {
+      color: #64748b !important;
+    }
+    @media screen {
+      .text-\[9px\], .text-\[10px\] {
+        font-size: 12px !important;
+        line-height: 1.35 !important;
+      }
+      .text-\[11px\] {
+        font-size: 13px !important;
+        line-height: 1.4 !important;
+      }
+    }
+    @media (max-width: 768px) {
+      button, a[onclick] {
+        min-height: 44px;
+      }
+      button:has(> i.fa-times),
+      button:has(> i.fa-sign-out-alt),
+      button:has(> i.fa-eye),
+      button:has(> i.fa-edit),
+      button:has(> i.fa-trash-alt) {
+        min-width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
@@ -415,29 +503,30 @@
 
     <!-- ================= VIEW 2: OWNER WORKSPACE ================= -->
     <section id="section-owner" class="space-y-6 hidden">
-      <div class="bg-white p-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        <div class="flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Khu Vực Quản Trị Hệ Thống (OWNER)</span>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="owner-subtab-devices" onclick="switchOwnerSubTab('devices')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm transition-all">
-            <i class="fas fa-boxes-stacked mr-1.5"></i> Quản Lý Thiết Bị
+      <div class="bg-white p-3 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm">
+        <!-- Nhóm 1: 4 Tab điều hướng (Segmented Control) -->
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto" role="tablist" aria-label="Điều hướng quản trị">
+          <button id="owner-subtab-devices" role="tab" onclick="switchOwnerSubTab('devices')" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm whitespace-nowrap transition-all">
+            <i class="fas fa-boxes-stacked mr-1.5 text-indigo-600"></i> Quản Lý Thiết Bị
           </button>
-          <button id="owner-subtab-qr" onclick="switchOwnerSubTab('qr')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-all">
+          <button id="owner-subtab-qr" role="tab" onclick="switchOwnerSubTab('qr')" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all">
             <i class="fas fa-qrcode mr-1.5"></i> Bảng Quản lý QR
           </button>
-          <button id="owner-subtab-reports" onclick="switchOwnerSubTab('reports')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-all">
+          <button id="owner-subtab-reports" role="tab" onclick="switchOwnerSubTab('reports')" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all">
             <i class="fas fa-chart-pie mr-1.5"></i> Báo Cáo &amp; Lịch Sử
           </button>
-          <button id="owner-subtab-accounts" onclick="switchOwnerSubTab('accounts')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-all">
+          <button id="owner-subtab-accounts" role="tab" onclick="switchOwnerSubTab('accounts')" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all">
             <i class="fas fa-users-gear mr-1.5"></i> Cấp Quyền Checker
           </button>
-          <button onclick="openStorageManagerModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all flex items-center gap-1.5" title="Xem % dung lượng lưu trữ  và dọn ảnh cũ">
-            <i class="fas fa-hard-drive"></i> Quản lý lưu trữ
+        </div>
+
+        <!-- Nhóm 2: 2 Nút tiện ích hệ thống -->
+        <div class="flex items-center gap-2 flex-wrap lg:border-l lg:border-slate-200 lg:pl-3">
+          <button onclick="openStorageManagerModal()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-50 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center gap-1.5" title="Xem % dung lượng lưu trữ và dọn ảnh cũ">
+            <i class="fas fa-hard-drive text-rose-600"></i> Lưu trữ
           </button>
-          <button onclick="openChangePasswordModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all flex items-center gap-1.5">
-            <i class="fas fa-key"></i> Đổi pass OWNER
+          <button onclick="openChangePasswordModal()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-50 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 hover:border-amber-200 transition-all flex items-center justify-center gap-1.5" title="Đổi mật khẩu tài khoản OWNER">
+            <i class="fas fa-key text-amber-700"></i> Đổi pass
           </button>
         </div>
       </div>
@@ -2153,10 +2242,12 @@
         const content = document.getElementById(`owner-view-${t}`);
         if (btn && content) {
           if (t === tabName) {
-            btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-sm';
+            btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm whitespace-nowrap transition-all';
+            btn.setAttribute('aria-selected', 'true');
             content.classList.remove('hidden');
           } else {
-            btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100';
+            btn.className = 'px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all';
+            btn.setAttribute('aria-selected', 'false');
             content.classList.add('hidden');
           }
         }
