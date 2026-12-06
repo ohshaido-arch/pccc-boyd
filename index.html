@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>EHS BOYD by EATON - FIRE Checksheet Platform</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -235,55 +235,7 @@
       background-color: #fee2e2;
       color: #dc2626;
     }
-  /* ================= APPLE HIG ACCESSIBILITY PATCH ================= */
-    /* 1. Sửa tương phản nút vàng & xanh lá đạt >= 4.5:1 */
-    .bg-amber-500.text-white {
-      background-color: #b45309 !important; /* amber-700: 5.02:1 */
-    }
-    .bg-amber-500.text-white:hover {
-      background-color: #92400e !important;
-    }
-    .bg-emerald-600.text-white {
-      background-color: #047857 !important; /* emerald-700: 5.48:1 */
-    }
-    .bg-emerald-600.text-white:hover {
-      background-color: #065f46 !important;
-    }
-
-    /* 2. Sửa tương phản chữ phụ text-slate-400 trên nền sáng (>= 4.76:1) */
-    .text-slate-400:not(i):not(.fa):not(.fas):not(.far) {
-      color: #64748b !important; /* slate-500 */
-    }
-
-    /* 3. Nâng cỡ chữ tối thiểu (không áp dụng khi in tem QR) */
-    @media screen {
-      .text-\[9px\], .text-\[10px\] {
-        font-size: 12px !important;
-        line-height: 1.35 !important;
-      }
-      .text-\[11px\] {
-        font-size: 13px !important;
-        line-height: 1.4 !important;
-      }
-    }
-
-    /* 4. Đảm bảo vùng chạm chuẩn 44x44px cho các nút nhỏ trên iPhone */
-    @media (max-width: 768px) {
-      button, a[onclick] {
-        min-height: 44px;
-      }
-      button:has(> i.fa-times),
-      button:has(> i.fa-sign-out-alt),
-      button:has(> i.fa-eye),
-      button:has(> i.fa-edit),
-      button:has(> i.fa-trash-alt) {
-        min-width: 44px;
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-    }
+  
   /* ================= MODERN CSS VIBE & APPLE HIG UPGRADES ================= */
     /* 1. Chống nhảy layout khi thanh cuộn xuất hiện */
     html {
@@ -372,6 +324,22 @@
         justify-content: center;
       }
     }
+  #toast {
+    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+  @media (max-width: 640px) {
+    #section-checker {
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
+    .mobile-sticky-scan {
+      position: fixed;
+      left: 1rem;
+      right: 1rem;
+      bottom: calc(0.75rem + env(safe-area-inset-bottom));
+      z-index: 35;
+      box-shadow: 0 10px 25px rgba(4, 120, 87, 0.35);
+    }
+  }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
@@ -680,7 +648,9 @@
             <button onclick="openCheckerCycleModal()" class="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold underline ml-1">Đổi chu kỳ</button>
           </div>
         </div>
-        <button onclick="toggleQRScannerModal(true, 'checker')" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-2xl text-xs shadow-lg flex items-center justify-center gap-2.5 transition-all transform active:scale-95">
+        <button onclick="toggleQRScannerModal(true, 'checker')" <button onclick="toggleQRScannerModal(true, 'checker')" class="mobile-sticky-scan w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all transform active:scale-95">
+          <i class="fas fa-qrcode text-emerald-200 text-base"></i> Quét Mã Tem QR Thiết Bị
+        </button>class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-2xl text-xs shadow-lg flex items-center justify-center gap-2.5 transition-all transform active:scale-95">
           <i class="fas fa-qrcode text-emerald-200 text-base"></i> Quét Mã Tem QR Thiết Bị
         </button>
       </div>
@@ -3855,6 +3825,15 @@ let draftConfig = null;
       toastEl.setAttribute('role', 'status');
       toastEl.setAttribute('aria-live', 'polite');
     }
+    // 3. Tự động gắn role="dialog" và aria-label cho các Modal & nút đóng (VoiceOver / Screen Reader)
+    document.querySelectorAll('[id^="modal-"]').forEach(modal => {
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      const closeBtn = modal.querySelector('button:has(> i.fa-times)');
+      if (closeBtn && !closeBtn.getAttribute('aria-label')) {
+        closeBtn.setAttribute('aria-label', 'Đóng cửa sổ');
+      }
+    });
   </script>
 </body>
 </html>
