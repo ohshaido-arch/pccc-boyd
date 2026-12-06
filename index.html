@@ -261,7 +261,7 @@
 
       <!-- User Session & Cloud Status -->
       <div class="flex items-center gap-2">
-        <div id="cloud-sync-badge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500">
+        <div id="cloud-sync-badge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500">
           <span class="w-2 h-2 rounded-full bg-amber-400"></span> Đang khởi tạo...
         </div>
         <div id="nav-user-badge" class="flex items-center gap-2"></div>
@@ -546,7 +546,24 @@
           <i class="fas fa-qrcode text-emerald-200 text-base"></i> Quét Mã Tem QR Thiết Bị
         </button>
       </div>
-
+<!-- Offline Queue Banner -->
+      <div id="checker-offline-banner" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+        <div class="flex items-center gap-3 text-xs text-amber-900">
+          <div class="w-9 h-9 rounded-xl bg-amber-200/80 flex items-center justify-center shrink-0">
+            <i class="fas fa-cloud-arrow-up text-amber-700 text-base"></i>
+          </div>
+          <div>
+            <div class="font-black uppercase tracking-wide">
+              Đang lưu tạm Offline: <span id="offline-queue-count" class="text-rose-600 font-mono">0</span> phiếu chờ đồng bộ
+            </div>
+            <div class="text-[11px] text-amber-700">Dữ liệu &amp; ảnh đã được lưu an toàn trên máy. Hệ thống sẽ tự đồng bộ khi có mạng.</div>
+          </div>
+        </div>
+        <button type="button" id="btn-sync-offline-now" onclick="syncOfflineQueue(true)" class="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center justify-center gap-1.5 shrink-0">
+          <i class="fas fa-rotate"></i> Đồng bộ ngay
+        </button>
+      </div>
+      
       <!-- Pending Devices List -->
       <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1082,13 +1099,13 @@
       const badge = document.getElementById("cloud-sync-badge");
       if (!badge) return;
       if (status === "connected") {
-        badge.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700";
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700";
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> ${escapeHtml(text || "Online")}`;
       } else if (status === "error") {
-        badge.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700";
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700";
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> ${escapeHtml(text || "Lỗi kết nối ")}`;
       } else {
-        badge.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700";
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700";
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> ${escapeHtml(text || "Chế độ Local")}`;
       }
     }
@@ -1146,6 +1163,111 @@
     const STORAGE_KEY_INSPECTIONS = 'EHS_BOYD_INSPECTIONS_V3';
     const STORAGE_KEY_OWNER_AUTH = 'EHS_BOYD_OWNER_AUTH_V3';
     const STORAGE_KEY_DEVICE_CONFIG = 'EHS_BOYD_DEVICE_CONFIG_V3';
+    const STORAGE_KEY_OFFLINE_QUEUE = 'EHS_BOYD_OFFLINE_QUEUE_V1';
+    let isSyncingOfflineQueue = false;
+
+    function getOfflineQueue() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_OFFLINE_QUEUE) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveOfflineQueue(queue) {
+      try {
+        localStorage.setItem(STORAGE_KEY_OFFLINE_QUEUE, JSON.stringify(queue));
+        return true;
+      } catch (e) {
+        showToast('Bộ nhớ máy đã đầy! Vui lòng ra khu vực có mạng để đồng bộ bớt.', true);
+        return false;
+      }
+    }
+
+    function updateOfflineQueueBanner() {
+      const queue = getOfflineQueue();
+      const banner = document.getElementById('checker-offline-banner');
+      const countEl = document.getElementById('offline-queue-count');
+      if (!banner || !countEl) return;
+      if (queue.length > 0) {
+        countEl.textContent = queue.length;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    async function syncOfflineQueue(isManual = false) {
+      if (isSyncingOfflineQueue) return;
+      const queue = getOfflineQueue();
+      if (queue.length === 0) {
+        updateOfflineQueueBanner();
+        return;
+      }
+      if (!navigator.onLine) {
+        if (isManual) showToast('Thiết bị vẫn đang mất mạng. Vui lòng thử lại khi có Wi-Fi/4G!', true);
+        return;
+      }
+      if (!isSupabaseReady || !supabaseClient) return;
+
+      isSyncingOfflineQueue = true;
+      const btn = document.getElementById('btn-sync-offline-now');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang đồng bộ...';
+      }
+
+      const remaining = [];
+      let syncedCount = 0;
+
+      for (const item of queue) {
+        try {
+          const photoUrl = await uploadPhotoToSupabaseStorage(
+            item.photoDataUrl,
+            item.inspection.deviceCode,
+            item.inspection.id
+          );
+          const finalIns = { ...item.inspection, photo: photoUrl };
+          await cloudSaveInspection(finalIns);
+
+          // Cập nhật lại URL ảnh thật trong state.inspections
+          const idx = state.inspections.findIndex(i => i.id === finalIns.id);
+          if (idx !== -1) state.inspections[idx] = finalIns;
+          else state.inspections.unshift(finalIns);
+
+          syncedCount++;
+        } catch (err) {
+          console.warn('Sync offline item failed:', item.inspection.id, err);
+          remaining.push(item);
+        }
+      }
+
+      saveOfflineQueue(remaining);
+      updateOfflineQueueBanner();
+      isSyncingOfflineQueue = false;
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-rotate"></i> Đồng bộ ngay';
+      }
+
+      if (syncedCount > 0) {
+        showToast(`Đã đồng bộ thành công ${syncedCount} phiếu Offline lên Cloud!`);
+        refreshActiveViews();
+      } else if (isManual) {
+        showToast('Đồng bộ chưa thành công, vui lòng kiểm tra lại kết nối mạng!', true);
+      }
+    }
+
+    // Tự động đồng bộ khi thiết bị có mạng trở lại
+    window.addEventListener('online', () => {
+      updateCloudSyncBadge('connected', 'Online');
+      syncOfflineQueue(false);
+    });
+    window.addEventListener('offline', () => {
+  updateCloudSyncBadge('offline', 'Offline');
+  showToast('Mất kết nối mạng! Phiếu kiểm tra sẽ được lưu tạm trên máy.', true);
+});
 
     const DEFAULT_OWNER_AUTH = { username: 'admin', password: 'admin' };
 
@@ -1454,6 +1576,13 @@
         .order('timestamp', { ascending: false });
       if (!insErr) {
         state.inspections = (insData || []).map(mapInspectionFromDB);
+        const pendingOffline = getOfflineQueue();
+        const existingIds = new Set(state.inspections.map(i => i.id));
+        pendingOffline.forEach(item => {
+        if (!existingIds.has(item.inspection.id)) {
+        state.inspections.unshift({ ...item.inspection, photo: item.photoDataUrl });
+  }
+});
       }
 
       saveLocalBackup();
@@ -1941,6 +2070,8 @@
         document.getElementById('checker-current-cycle-badge').textContent = `Tháng ${state.checkerActiveMonth}/${state.checkerActiveYear}`;
         renderCheckerPendingDevices();
         document.getElementById('checksheet-form-card').classList.add('hidden');
+        updateOfflineQueueBanner();
+        if (navigator.onLine) syncOfflineQueue(false);
       } else if (state.currentUser.role === 'GUEST') {
         document.getElementById('section-guest').classList.remove('hidden');
         refreshGuestDashboard();
@@ -3431,30 +3562,50 @@ let draftConfig = null;
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tải ảnh & đồng bộ Cloud...';
 
+      const notes = document.getElementById('checksheet-notes').value.trim();
+      const now = new Date();
+      const dateString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const inspectionMonth = state.checkerActiveMonth || (now.getMonth() + 1);
+      const inspectionYear = state.checkerActiveYear || now.getFullYear();
+      const inspectionId = 'INS-' + Date.now();
+
+      const baseInspection = {
+        id: inspectionId,
+        deviceCode: state.currentCheckDevice.code,
+        deviceType: state.currentCheckDevice.type,
+        workshop: state.currentCheckDevice.workshop,
+        checkerName: state.currentUser ? state.currentUser.name : 'Checker',
+        timestamp: dateString,
+        month: inspectionMonth,
+        year: inspectionYear,
+        status: hasNG ? 'NG' : 'OK',
+        photo: '',
+        checklist: checklistResult,
+        notes
+      };
+
+      const saveToOfflineFallback = () => {
+        const queue = getOfflineQueue();
+        queue.push({ inspection: baseInspection, photoDataUrl: state.capturedPhotoDataUrl });
+        if (!saveOfflineQueue(queue)) return;
+
+        state.inspections.unshift({ ...baseInspection, photo: state.capturedPhotoDataUrl });
+        updateOfflineQueueBanner();
+        showToast(`Mất mạng: Đã lưu tạm Offline (${baseInspection.status}). Sẽ tự đồng bộ khi có mạng!`);
+        document.getElementById('checksheet-form-card').classList.add('hidden');
+        removeCapturedPhoto();
+        state.currentCheckDevice = null;
+        renderCheckerPendingDevices();
+      };
+
       try {
-        const notes = document.getElementById('checksheet-notes').value.trim();
-        const now = new Date();
-        const dateString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const inspectionMonth = state.checkerActiveMonth || (now.getMonth() + 1);
-        const inspectionYear = state.checkerActiveYear || now.getFullYear();
-        const inspectionId = 'INS-' + Date.now();
+        if (!navigator.onLine) {
+          saveToOfflineFallback();
+          return;
+        }
 
         const photoUrl = await uploadPhotoToSupabaseStorage(state.capturedPhotoDataUrl, state.currentCheckDevice.code, inspectionId);
-
-        const newInspection = {
-          id: inspectionId,
-          deviceCode: state.currentCheckDevice.code,
-          deviceType: state.currentCheckDevice.type,
-          workshop: state.currentCheckDevice.workshop,
-          checkerName: state.currentUser ? state.currentUser.name : 'Checker',
-          timestamp: dateString,
-          month: inspectionMonth,
-          year: inspectionYear,
-          status: hasNG ? 'NG' : 'OK',
-          photo: photoUrl,
-          checklist: checklistResult,
-          notes
-        };
+        const newInspection = { ...baseInspection, photo: photoUrl };
 
         state.inspections.unshift(newInspection);
         await cloudSaveInspection(newInspection);
@@ -3465,7 +3616,8 @@ let draftConfig = null;
         state.currentCheckDevice = null;
         renderCheckerPendingDevices();
       } catch (err) {
-        showToast('Lỗi tải dữ liệu: ' + err.message, true);
+        // Nếu lỗi do rớt mạng đột ngột khi đang gửi -> tự động chuyển sang lưu tạm Offline
+        saveToOfflineFallback();
       } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = origHtml;
