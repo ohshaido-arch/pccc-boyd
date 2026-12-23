@@ -324,13 +324,6 @@
         justify-content: center;
       }
     }
-  #toast {
-    bottom: calc(1.25rem + env(safe-area-inset-bottom));
-  }
-  @media (max-width: 640px) {
-    #section-checker {
-      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-    }
     #toast {
     bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
@@ -343,7 +336,7 @@
 
   @media (max-width: 640px) {
     #section-checker {
-      padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
     }
     /* Nút Camera tròn nổi góc phải dưới trên iPhone */
     .mobile-sticky-scan {
@@ -539,7 +532,7 @@
               <option value="Xưởng 4">Xưởng 4</option>
             </select>
 
-            <input type="text" id="owner-search-code" oninput="renderOwnerDeviceTable()" placeholder="Tìm theo mã hoặc vị trí..." class="col-span-2 w-full sm:w-auto bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
+            <input type="text" id="owner-search-code" oninput="debouncedRenderOwnerDeviceTable()" placeholder="Tìm theo mã hoặc vị trí..." class="col-span-2 w-full sm:w-auto bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500">
           </div>
 
           <div class="flex items-center gap-2 w-full md:w-auto">
@@ -1667,64 +1660,59 @@
     }
 
     async function fetchAllSupabaseData() {
-      if (!isSupabaseReady || !supabaseClient) return;
+  if (!isSupabaseReady || !supabaseClient) return;
 
-      const { data: settingsData, error: setErr } = await supabaseClient
-        .from('pccc_settings')
-        .select('*')
-        .in('key', ['owner_auth', 'device_config']);
+  const [
+    { data: settingsData, error: setErr },
+    { data: devicesData, error: devErr },
+    { data: checkersData, error: chkErr },
+    { data: insData, error: insErr }
+  ] = await Promise.all([
+    supabaseClient.from('pccc_settings').select('*').in('key', ['owner_auth', 'device_config']),
+    supabaseClient.from('pccc_devices').select('*'),
+    supabaseClient.from('pccc_checkers').select('*'),
+    supabaseClient.from('pccc_inspections').select('*').order('timestamp', { ascending: false })
+  ]);
 
-      if (setErr) throw setErr;
-      if (Array.isArray(settingsData)) {
-        const authRow = settingsData.find(r => r.key === 'owner_auth');
-        if (authRow && authRow.value) state.ownerAuth = authRow.value;
+  if (setErr) throw setErr;
+  if (devErr) throw devErr;
 
-        const cfgRow = settingsData.find(r => r.key === 'device_config');
-        if (cfgRow && cfgRow.value) {
-          if (Array.isArray(cfgRow.value.deviceTypes) && cfgRow.value.deviceTypes.length > 0) {
-            state.deviceTypes = cfgRow.value.deviceTypes;
-          }
-          if (cfgRow.value.checklistTemplates && typeof cfgRow.value.checklistTemplates === 'object') {
-            state.checklistTemplates = cfgRow.value.checklistTemplates;
-          }
-        }
+  if (Array.isArray(settingsData)) {
+    const authRow = settingsData.find(r => r.key === 'owner_auth');
+    if (authRow && authRow.value) state.ownerAuth = authRow.value;
+
+    const cfgRow = settingsData.find(r => r.key === 'device_config');
+    if (cfgRow && cfgRow.value) {
+      if (Array.isArray(cfgRow.value.deviceTypes) && cfgRow.value.deviceTypes.length > 0) {
+        state.deviceTypes = cfgRow.value.deviceTypes;
       }
-
-      const { data: devicesData, error: devErr } = await supabaseClient
-        .from('pccc_devices')
-        .select('*');
-      if (devErr) throw devErr;
-      state.devices = devicesData || [];
-
-      const { data: checkersData, error: chkErr } = await supabaseClient
-        .from('pccc_checkers')
-        .select('*');
-      if (!chkErr) {
-        state.checkers = checkersData || [];
+      if (cfgRow.value.checklistTemplates && typeof cfgRow.value.checklistTemplates === 'object') {
+        state.checklistTemplates = cfgRow.value.checklistTemplates;
       }
-
-      const { data: insData, error: insErr } = await supabaseClient
-        .from('pccc_inspections')
-        .select('*')
-        .order('timestamp', { ascending: false });
-      if (!insErr) {
-        state.inspections = (insData || []).map(mapInspectionFromDB);
-        const pendingOffline = getOfflineQueue();
-        const existingIds = new Set(state.inspections.map(i => i.id));
-        pendingOffline.forEach(item => {
-        if (!existingIds.has(item.inspection.id)) {
-        state.inspections.unshift({ ...item.inspection, photo: item.photoDataUrl });
-  }
-});
-      }
-
-      saveLocalBackup();
-      syncDeviceTypeDropdowns();
-      syncGuestDeviceDatalist();
-      renderCheckerSelectDropdown();
-      renderCheckerAccountList();
-      refreshActiveViews();
     }
+  }
+
+  state.devices = devicesData || [];
+  if (!chkErr) state.checkers = checkersData || [];
+
+  if (!insErr) {
+    state.inspections = (insData || []).map(mapInspectionFromDB);
+    const pendingOffline = getOfflineQueue();
+    const existingIds = new Set(state.inspections.map(i => i.id));
+    pendingOffline.forEach(item => {
+      if (!existingIds.has(item.inspection.id)) {
+        state.inspections.unshift({ ...item.inspection, photo: item.photoDataUrl });
+      }
+    });
+  }
+
+  saveLocalBackup();
+  syncDeviceTypeDropdowns();
+  syncGuestDeviceDatalist();
+  renderCheckerSelectDropdown();
+  renderCheckerAccountList();
+  refreshActiveViews();
+}
 
     function startSupabasePollingFallback() {
       if (supabasePollTimer) clearInterval(supabasePollTimer);
@@ -1753,35 +1741,55 @@
         return;
       }
 
-      try {
-        supabaseClient
-          .channel('pccc-realtime-channel')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_devices' }, () => fetchAllSupabaseData().catch(() => {}))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_checkers' }, () => fetchAllSupabaseData().catch(() => {}))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_inspections' }, () => fetchAllSupabaseData().catch(() => {}))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_settings' }, () => fetchAllSupabaseData().catch(() => {}))
-          .subscribe((status) => {
-            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              startSupabasePollingFallback();
-            }
-          });
-      } catch (wsErr) {
+      let realtimeRefreshTimer = null;
+let isFetchingCloud = false;
+
+function scheduleCloudRefresh() {
+  clearTimeout(realtimeRefreshTimer);
+  realtimeRefreshTimer = setTimeout(async () => {
+    if (isFetchingCloud) return;
+    isFetchingCloud = true;
+    try {
+      await fetchAllSupabaseData();
+    } catch (e) {
+    } finally {
+      isFetchingCloud = false;
+    }
+  }, 500);
+}
+
+try {
+  supabaseClient
+    .channel('pccc-realtime-channel')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_devices' }, scheduleCloudRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_checkers' }, scheduleCloudRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_inspections' }, scheduleCloudRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pccc_settings' }, scheduleCloudRefresh)
+    .subscribe((status) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         startSupabasePollingFallback();
       }
+    });
+} catch (wsErr) {
+  startSupabasePollingFallback();
+}
     }
 
-    function refreshActiveViews() {
-      if (!state.currentUser) return;
-      if (state.currentUser.role === 'OWNER') {
-        renderOwnerDeviceTable();
-        renderOwnerQRTable();
-        refreshReportDashboard();
-      } else if (state.currentUser.role === 'CHECKER') {
-        renderCheckerPendingDevices();
-      } else if (state.currentUser.role === 'GUEST') {
-        refreshGuestDashboard();
-      }
-    }
+    let activeOwnerTab = 'devices';
+
+function refreshActiveViews() {
+  if (!state.currentUser) return;
+  if (state.currentUser.role === 'OWNER') {
+    if (activeOwnerTab === 'devices') renderOwnerDeviceTable();
+    else if (activeOwnerTab === 'qr') renderOwnerQRTable();
+    else if (activeOwnerTab === 'reports') refreshReportDashboard();
+    else if (activeOwnerTab === 'accounts') renderCheckerAccountList();
+  } else if (state.currentUser.role === 'CHECKER') {
+    renderCheckerPendingDevices();
+  } else if (state.currentUser.role === 'GUEST') {
+    refreshGuestDashboard();
+  }
+}
 
     /* Supabase Cloud CRUD Helpers */
     async function cloudSaveDevice(devObj) {
@@ -2232,24 +2240,26 @@
     let ownerEditingDeviceCode = null;
 
     function switchOwnerSubTab(tabName) {
-      ['devices', 'qr', 'reports', 'accounts'].forEach(t => {
-        const btn = document.getElementById(`owner-subtab-${t}`);
-        const content = document.getElementById(`owner-view-${t}`);
-        if (btn && content) {
-          if (t === tabName) {
-            btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm whitespace-nowrap transition-all';
-            btn.setAttribute('aria-selected', 'true');
-            content.classList.remove('hidden');
-          } else {
-            btn.className = 'px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all';
-            btn.setAttribute('aria-selected', 'false');
-            content.classList.add('hidden');
-          }
-        }
-      });
-      if (tabName === 'reports') refreshReportDashboard();
-      if (tabName === 'qr') renderOwnerQRTable();
+  activeOwnerTab = tabName;
+  ['devices', 'qr', 'reports', 'accounts'].forEach(t => {
+    const btn = document.getElementById(`owner-subtab-${t}`);
+    const content = document.getElementById(`owner-view-${t}`);
+    if (btn && content) {
+      if (t === tabName) {
+        btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm whitespace-nowrap transition-all';
+        btn.setAttribute('aria-selected', 'true');
+        content.classList.remove('hidden');
+      } else {
+        btn.className = 'px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap transition-all';
+        btn.setAttribute('aria-selected', 'false');
+        content.classList.add('hidden');
+      }
     }
+  });
+  if (tabName === 'devices') renderOwnerDeviceTable();
+  if (tabName === 'reports') refreshReportDashboard();
+  if (tabName === 'qr') renderOwnerQRTable();
+}
 
     function getDeviceTypeBadgeClass(type) {
       if (type === 'Bình bột ABC') return 'bg-amber-100 text-amber-800 border border-amber-200';
@@ -2454,54 +2464,58 @@ let draftConfig = null;
       }
     }
 
-    function renderOwnerDeviceTable() {
-      const tbody = document.getElementById('owner-device-table-body');
-      if (!tbody) return;
-      tbody.innerHTML = '';
+    let deviceSearchTimer = null;
+function debouncedRenderOwnerDeviceTable() {
+  clearTimeout(deviceSearchTimer);
+  deviceSearchTimer = setTimeout(() => renderOwnerDeviceTable(), 200);
+}
 
-      const filterType = document.getElementById('owner-filter-type')?.value || '';
-      const filterWorkshop = document.getElementById('owner-filter-workshop')?.value || '';
-      const searchKey = (document.getElementById('owner-search-code')?.value || '').trim().toLowerCase();
+function renderOwnerDeviceTable() {
+  const tbody = document.getElementById('owner-device-table-body');
+  if (!tbody) return;
 
-      const filtered = state.devices.filter(d => {
-        const matchType = !filterType || d.type === filterType;
-        const matchWorkshop = !filterWorkshop || d.workshop === filterWorkshop;
-        const matchSearch = !searchKey || d.code.toLowerCase().includes(searchKey) || d.location.toLowerCase().includes(searchKey);
-        return matchType && matchWorkshop && matchSearch;
-      });
+  const filterType = document.getElementById('owner-filter-type')?.value || '';
+  const filterWorkshop = document.getElementById('owner-filter-workshop')?.value || '';
+  const searchKey = (document.getElementById('owner-search-code')?.value || '').trim().toLowerCase();
 
-      if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400 text-xs">Chưa có thiết bị nào. Bấm "Thêm Thiết Bị PCCC" để tạo mới.</td></tr>`;
-        return;
-      }
+  const filtered = state.devices.filter(d => {
+    const matchType = !filterType || d.type === filterType;
+    const matchWorkshop = !filterWorkshop || d.workshop === filterWorkshop;
+    const matchSearch = !searchKey || d.code.toLowerCase().includes(searchKey) || d.location.toLowerCase().includes(searchKey);
+    return matchType && matchWorkshop && matchSearch;
+  });
 
-      filtered.forEach(dev => {
-        const safeCode = escapeHtml(dev.code).replace(/'/g, "\\'");
-        const tr = document.createElement('tr');
-        tr.className = 'hover:bg-slate-50 transition-colors border-b border-slate-100 text-xs';
-        tr.innerHTML = `
-          <td class="py-3 px-3">
-            <span class="px-2 py-1 rounded-md text-[11px] font-bold ${getDeviceTypeBadgeClass(dev.type)}">${escapeHtml(dev.type)}</span>
-          </td>
-          <td class="py-3 px-3 font-mono font-bold text-slate-800">${escapeHtml(dev.code)}</td>
-          <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(dev.workshop)}</td>
-          <td class="py-3 px-3 text-slate-600">${escapeHtml(dev.location)}</td>
-          <td class="py-3 px-3 text-center">
-            <div class="flex items-center justify-center gap-2">
-              <button onclick="openEditDeviceModal('${safeCode}')" class="text-indigo-600 hover:text-indigo-800 font-bold p-1" title="Chỉnh sửa"><i class="fas fa-edit"></i></button>
-              <button onclick="deleteDevice('${safeCode}')" class="text-rose-500 hover:text-rose-700 font-bold p-1" title="Xóa thiết bị"><i class="fas fa-trash-alt"></i></button>
-            </div>
-          </td>
-          <td class="py-3 px-3 text-[11px] text-slate-500">${escapeHtml(dev.history || 'Đã tạo')}</td>
-          <td class="py-3 px-3 text-center">
-            <button onclick="openDeviceHistoryModal('${safeCode}')" class="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-colors inline-flex items-center justify-center" title="Xem lịch sử checksheet">
-              <i class="fas fa-eye text-sm"></i>
-            </button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400 text-xs">Chưa có thiết bị nào. Bấm "Thêm Thiết Bị PCCC" để tạo mới.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(dev => {
+    const safeCode = escapeHtml(dev.code).replace(/'/g, "\\'");
+    return `
+      <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 text-xs">
+        <td class="py-3 px-3">
+          <span class="px-2 py-1 rounded-md text-[11px] font-bold ${getDeviceTypeBadgeClass(dev.type)}">${escapeHtml(dev.type)}</span>
+        </td>
+        <td class="py-3 px-3 font-mono font-bold text-slate-800">${escapeHtml(dev.code)}</td>
+        <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(dev.workshop)}</td>
+        <td class="py-3 px-3 text-slate-600">${escapeHtml(dev.location)}</td>
+        <td class="py-3 px-3 text-center">
+          <div class="flex items-center justify-center gap-2">
+            <button onclick="openEditDeviceModal('${safeCode}')" class="text-indigo-600 hover:text-indigo-800 font-bold p-1" title="Chỉnh sửa"><i class="fas fa-edit"></i></button>
+            <button onclick="deleteDevice('${safeCode}')" class="text-rose-500 hover:text-rose-700 font-bold p-1" title="Xóa thiết bị"><i class="fas fa-trash-alt"></i></button>
+          </div>
+        </td>
+        <td class="py-3 px-3 text-[11px] text-slate-500">${escapeHtml(dev.history || 'Đã tạo')}</td>
+        <td class="py-3 px-3 text-center">
+          <button onclick="openDeviceHistoryModal('${safeCode}')" class="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-colors inline-flex items-center justify-center" title="Xem lịch sử checksheet">
+            <i class="fas fa-eye text-sm"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
 
     /* ========================================================
        LỊCH SỬ CHECKSHEET THEO TỪNG THÁNG (OK/NG + XEM CHI TIẾT)
@@ -2762,74 +2776,93 @@ let draftConfig = null;
       clearTimeout(qrSearchTimer);
       qrSearchTimer = setTimeout(() => renderOwnerQRTable(), 250);
     }
-    function renderOwnerQRTable() {
-      const container = document.getElementById('owner-qr-cards-grid');
-      const countEl = document.getElementById('owner-qr-total-count');
-      const filteredDevices = getFilteredQRDevices();
+    let qrLazyObserver = null;
 
-      if (countEl) countEl.textContent = `${filteredDevices.length}/${state.devices.length}`;
-      if (!container) return;
-      container.innerHTML = '';
+function renderOwnerQRTable() {
+  const container = document.getElementById('owner-qr-cards-grid');
+  const countEl = document.getElementById('owner-qr-total-count');
+  const filteredDevices = getFilteredQRDevices();
 
-      if (filteredDevices.length === 0) {
-        container.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Không có thiết bị nào khớp với bộ lọc hiện tại.</div>`;
-        return;
-      }
+  if (countEl) countEl.textContent = `${filteredDevices.length}/${state.devices.length}`;
+  if (!container) return;
 
-      filteredDevices.forEach(dev => {
-        const card = document.createElement('div');
-        card.className = 'bg-white p-3.5 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-sm hover:shadow transition-all';
-        const qrId = 'qr_tag_' + dev.code.replace(/[^a-zA-Z0-9]/g, '_');
-        card.innerHTML = `
-          <div class="space-y-1 flex-1 min-w-0 pr-1">
-            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-sky-100 text-sky-700 border border-sky-200/60 leading-tight">
-              ${escapeHtml(dev.type)}
-            </span>
-            <div class="font-mono font-black text-slate-900 text-xs sm:text-[13px] leading-tight truncate mt-1">
-              ${escapeHtml(dev.code)}
-            </div>
-            <div class="text-[11px] text-slate-500 font-medium truncate">
-              ${escapeHtml(dev.workshop)} • ${escapeHtml(dev.location)}
-            </div>
+  if (qrLazyObserver) {
+    qrLazyObserver.disconnect();
+    qrLazyObserver = null;
+  }
+
+  if (filteredDevices.length === 0) {
+    container.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Không có thiết bị nào khớp với bộ lọc hiện tại.</div>`;
+    return;
+  }
+
+  container.innerHTML = filteredDevices.map(dev => {
+    const qrId = 'qr_tag_' + dev.code.replace(/[^a-zA-Z0-9]/g, '_');
+    return `
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-sm hover:shadow transition-all">
+        <div class="space-y-1 flex-1 min-w-0 pr-1">
+          <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-sky-100 text-sky-700 border border-sky-200/60 leading-tight">
+            ${escapeHtml(dev.type)}
+          </span>
+          <div class="font-mono font-black text-slate-900 text-xs sm:text-[13px] leading-tight truncate mt-1">
+            ${escapeHtml(dev.code)}
           </div>
-          <div id="${qrId}" class="w-16 h-16 shrink-0 bg-white p-1 rounded-xl border border-slate-300 flex items-center justify-center"></div>
-        `;
-        container.appendChild(card);
+          <div class="text-[11px] text-slate-500 font-medium truncate">
+            ${escapeHtml(dev.workshop)} • ${escapeHtml(dev.location)}
+          </div>
+        </div>
+        <div id="${qrId}" data-qr-code="${escapeHtml(dev.code)}" class="qr-lazy-slot w-16 h-16 shrink-0 bg-white p-1 rounded-xl border border-slate-300 flex items-center justify-center"></div>
+      </div>
+    `;
+  }).join('');
 
-        setTimeout(() => {
-          const el = document.getElementById(qrId);
-          if (el && typeof QRCode !== 'undefined') {
-            el.innerHTML = '';
-            new QRCode(el, { text: getDeviceQRPayload(dev.code), width: 58, height: 58, correctLevel: QRCode.CorrectLevel.L });
-          }
-        }, 40);
-      });
-    }
+  if (typeof QRCode === 'undefined') return;
+
+  qrLazyObserver = new IntersectionObserver((entries, observer) => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      const code = el.getAttribute('data-qr-code');
+      if (code && !el.dataset.rendered) {
+        el.dataset.rendered = '1';
+        el.innerHTML = '';
+        new QRCode(el, { text: getDeviceQRPayload(code), width: 58, height: 58, correctLevel: QRCode.CorrectLevel.L });
+      }
+      observer.unobserve(el);
+    });
+  }, { rootMargin: '150px' });
+
+  container.querySelectorAll('.qr-lazy-slot').forEach(slot => qrLazyObserver.observe(slot));
+}
 
     function generateQRCodeDataUrl(text, size = 240) {
-      return new Promise((resolve) => {
-        const tempDiv = document.createElement('div');
-        tempDiv.style.position = 'fixed';
-        tempDiv.style.left = '-9999px';
-        tempDiv.style.top = '-9999px';
-        document.body.appendChild(tempDiv);
-        try {
-          new QRCode(tempDiv, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.L });
-          setTimeout(() => {
-            const canvas = tempDiv.querySelector('canvas');
-            const img = tempDiv.querySelector('img');
-            let dataUrl = '';
-            if (canvas) dataUrl = canvas.toDataURL('image/png');
-            else if (img && img.src) dataUrl = img.src;
-            document.body.removeChild(tempDiv);
-            resolve(dataUrl);
-          }, 30);
-        } catch (err) {
-          if (tempDiv.parentNode) document.body.removeChild(tempDiv);
-          resolve('');
-        }
-      });
+  return new Promise((resolve) => {
+    const tempDiv = document.createElement('div');
+    tempDiv.style.position = 'fixed';
+    tempDiv.style.left = '-9999px';
+    tempDiv.style.top = '-9999px';
+    document.body.appendChild(tempDiv);
+    try {
+      new QRCode(tempDiv, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.L });
+      const canvas = tempDiv.querySelector('canvas');
+      if (canvas) {
+        const dataUrl = canvas.toDataURL('image/png');
+        document.body.removeChild(tempDiv);
+        resolve(dataUrl);
+        return;
+      }
+      setTimeout(() => {
+        const img = tempDiv.querySelector('img');
+        const dataUrl = (img && img.src) ? img.src : '';
+        if (tempDiv.parentNode) document.body.removeChild(tempDiv);
+        resolve(dataUrl);
+      }, 20);
+    } catch (err) {
+      if (tempDiv.parentNode) document.body.removeChild(tempDiv);
+      resolve('');
     }
+  });
+}
 
     async function openPrintQRLabelsModal() {
       const targetDevices = getFilteredQRDevices();
@@ -2848,10 +2881,14 @@ let draftConfig = null;
       pagesContainer.innerHTML = `<div class="p-10 text-center text-slate-600 text-xs font-bold"><i class="fas fa-spinner fa-spin mr-2"></i> Đang chuẩn bị trang in chuẩn 12 mã / trang A4 Dọc...</div>`;
 
       const prepared = [];
-      for (const dev of targetDevices) {
-        const qrDataUrl = await generateQRCodeDataUrl(getDeviceQRPayload(dev.code), 240);
-        prepared.push({ ...dev, qrDataUrl });
-      }
+for (let i = 0; i < targetDevices.length; i++) {
+  const dev = targetDevices[i];
+  const qrDataUrl = await generateQRCodeDataUrl(getDeviceQRPayload(dev.code), 240);
+  prepared.push({ ...dev, qrDataUrl });
+  if (i % 20 === 19) {
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
 
       const PER_PAGE = 12;
       const totalPages = Math.ceil(prepared.length / PER_PAGE);
