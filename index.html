@@ -1659,60 +1659,88 @@
       };
     }
 
-    async function fetchAllSupabaseData() {
-  if (!isSupabaseReady || !supabaseClient) return;
+        async function fetchAllRows(tableName, orderBy = null, ascending = true) {
+      const PAGE_SIZE = 1000;
+      let allRows = [];
+      let from = 0;
 
-  const [
-    { data: settingsData, error: setErr },
-    { data: devicesData, error: devErr },
-    { data: checkersData, error: chkErr },
-    { data: insData, error: insErr }
-  ] = await Promise.all([
-    supabaseClient.from('pccc_settings').select('*').in('key', ['owner_auth', 'device_config']),
-    supabaseClient.from('pccc_devices').select('*'),
-    supabaseClient.from('pccc_checkers').select('*'),
-    supabaseClient.from('pccc_inspections').select('*').order('timestamp', { ascending: false })
-  ]);
+      while (true) {
+        let query = supabaseClient
+          .from(tableName)
+          .select('*')
+          .range(from, from + PAGE_SIZE - 1);
 
-  if (setErr) throw setErr;
-  if (devErr) throw devErr;
+        if (orderBy) {
+          query = query.order(orderBy, { ascending });
+        }
 
-  if (Array.isArray(settingsData)) {
-    const authRow = settingsData.find(r => r.key === 'owner_auth');
-    if (authRow && authRow.value) state.ownerAuth = authRow.value;
+        const { data, error } = await query;
+        if (error) return { data: null, error };
 
-    const cfgRow = settingsData.find(r => r.key === 'device_config');
-    if (cfgRow && cfgRow.value) {
-      if (Array.isArray(cfgRow.value.deviceTypes) && cfgRow.value.deviceTypes.length > 0) {
-        state.deviceTypes = cfgRow.value.deviceTypes;
+        if (!data || data.length === 0) break;
+        allRows = allRows.concat(data);
+
+        if (data.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
       }
-      if (cfgRow.value.checklistTemplates && typeof cfgRow.value.checklistTemplates === 'object') {
-        state.checklistTemplates = cfgRow.value.checklistTemplates;
-      }
+
+      return { data: allRows, error: null };
     }
-  }
 
-  state.devices = devicesData || [];
-  if (!chkErr) state.checkers = checkersData || [];
+    async function fetchAllSupabaseData() {
+      if (!isSupabaseReady || !supabaseClient) return;
 
-  if (!insErr) {
-    state.inspections = (insData || []).map(mapInspectionFromDB);
-    const pendingOffline = getOfflineQueue();
-    const existingIds = new Set(state.inspections.map(i => i.id));
-    pendingOffline.forEach(item => {
-      if (!existingIds.has(item.inspection.id)) {
-        state.inspections.unshift({ ...item.inspection, photo: item.photoDataUrl });
+      const [
+        { data: settingsData, error: setErr },
+        { data: devicesData, error: devErr },
+        { data: checkersData, error: chkErr },
+        { data: insData, error: insErr }
+      ] = await Promise.all([
+        supabaseClient.from('pccc_settings').select('*').in('key', ['owner_auth', 'device_config']),
+        fetchAllRows('pccc_devices', 'code', true),
+        fetchAllRows('pccc_checkers', 'id', true),
+        fetchAllRows('pccc_inspections', 'timestamp', false)
+      ]);
+
+      if (setErr) throw setErr;
+      if (devErr) throw devErr;
+
+      if (Array.isArray(settingsData)) {
+        const authRow = settingsData.find(r => r.key === 'owner_auth');
+        if (authRow && authRow.value) state.ownerAuth = authRow.value;
+
+        const cfgRow = settingsData.find(r => r.key === 'device_config');
+        if (cfgRow && cfgRow.value) {
+          if (Array.isArray(cfgRow.value.deviceTypes) && cfgRow.value.deviceTypes.length > 0) {
+            state.deviceTypes = cfgRow.value.deviceTypes;
+          }
+          if (cfgRow.value.checklistTemplates && typeof cfgRow.value.checklistTemplates === 'object') {
+            state.checklistTemplates = cfgRow.value.checklistTemplates;
+          }
+        }
       }
-    });
-  }
 
-  saveLocalBackup();
-  syncDeviceTypeDropdowns();
-  syncGuestDeviceDatalist();
-  renderCheckerSelectDropdown();
-  renderCheckerAccountList();
-  refreshActiveViews();
-}
+      state.devices = devicesData || [];
+      if (!chkErr) state.checkers = checkersData || [];
+
+      if (!insErr) {
+        state.inspections = (insData || []).map(mapInspectionFromDB);
+        const pendingOffline = getOfflineQueue();
+        const existingIds = new Set(state.inspections.map(i => i.id));
+        pendingOffline.forEach(item => {
+          if (!existingIds.has(item.inspection.id)) {
+            state.inspections.unshift({ ...item.inspection, photo: item.photoDataUrl });
+          }
+        });
+      }
+
+      saveLocalBackup();
+      syncDeviceTypeDropdowns();
+      syncGuestDeviceDatalist();
+      renderCheckerSelectDropdown();
+      renderCheckerAccountList();
+      refreshActiveViews();
+    }
 
     function startSupabasePollingFallback() {
       if (supabasePollTimer) clearInterval(supabasePollTimer);
